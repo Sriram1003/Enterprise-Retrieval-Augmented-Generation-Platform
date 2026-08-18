@@ -43,6 +43,31 @@ class SearchService:
                 ))
 
         if retrieved:
+            # --- BEGIN RRF LOGIC ---
+            # 1. Rank by dense vector score
+            retrieved.sort(key=lambda r: r.similarity_score, reverse=True)
+            vector_ranks = {r.chunk_id: idx for idx, r in enumerate(retrieved)}
+
+            # 2. Rank by sparse BM25 score
+            bm25_scores = self._bm25_score(query, retrieved)
+            for r in retrieved:
+                r.keyword_score = bm25_scores.get(r.chunk_id, 0.0)
+            
+            retrieved_bm25_sorted = sorted(retrieved, key=lambda r: r.keyword_score, reverse=True)
+            bm25_ranks = {r.chunk_id: idx for idx, r in enumerate(retrieved_bm25_sorted)}
+
+            # 3. Combine using Reciprocal Rank Fusion (RRF)
+            k = 60
+            for r in retrieved:
+                v_rank = vector_ranks[r.chunk_id]
+                b_rank = bm25_ranks[r.chunk_id]
+                rrf_score = (1.0 / (k + v_rank)) + (1.0 / (k + b_rank))
+                r.similarity_score = rrf_score
+            
+            # Sort by RRF score before Cross-Encoder
+            retrieved.sort(key=lambda r: r.similarity_score, reverse=True)
+            # --- END RRF LOGIC ---
+
             # Prepare pairs of (Query, Chunk) for the Cross-Encoder
             cross_inp = [[query, r.text] for r in retrieved]
             
