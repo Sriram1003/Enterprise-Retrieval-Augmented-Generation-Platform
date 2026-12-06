@@ -3,12 +3,13 @@ import { createRoot } from 'react-dom/client';
 import './index.css';
 import App from './App';
 import Showcase from './Showcase';
+import BackendConnection from './components/BackendConnection';
 
-// Production is a standalone portfolio. Local development retains the live app.
-const showLocalApp = import.meta.env.DEV && new URLSearchParams(location.search).get('view') !== 'showcase';
+// The interactive workspace is the default; the portfolio remains accessible.
+const showLocalApp = new URLSearchParams(location.search).get('view') !== 'showcase';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    {showLocalApp ? <App /> : <Showcase />}
+    {showLocalApp ? <BackendConnection><App /></BackendConnection> : <Showcase />}
   </StrictMode>
 );

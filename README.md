@@ -19,12 +19,12 @@ A production-grade Retrieval-Augmented Generation (RAG) platform featuring **Hyb
 
 ## Interview presentation setup
 
-The primary setup is local Docker + Ollama. The Vercel deployment is a static project showcase and does not connect to the backend.
+The primary setup is local Docker + Ollama. The Vercel deployment opens the interactive workspace when its configured backend passes a health check; otherwise it displays an offline screen. The portfolio remains available at `?view=showcase`.
 
 - Run `docker compose up --build -d`, then `docker exec rag-ollama ollama pull llama3.2:3b`.
 - In `frontend/`, run `npm ci` and `npm run dev`. Open `http://localhost:5173` for interactive search, uploads, documents, and analytics.
 - Open `http://localhost:5173/?view=showcase` to preview the portfolio locally.
-- `npm run build` generates the showcase for Vercel. Use `frontend` as the Vercel root directory, `npm run build` as the build command, and `dist` as the output directory. No backend credentials are required for the showcase.
+- `npm run build` generates the interactive frontend and portfolio for Vercel. Use `frontend` as the Vercel root directory, `npm run build` as the build command, and `dist` as the output directory. Set `VITE_API_URL` to a securely accessible backend URL ending in `/api`. Never put secret access tokens in VITE variables: they are public browser code. A remote tunnel and authentication must be configured before remote access is enabled.
 - A recorded walkthrough is still pending. The page includes a clearly labeled excerpt from a verified local query rather than a simulated live search.
 ## Architecture
 

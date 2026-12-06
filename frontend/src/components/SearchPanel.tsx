@@ -60,6 +60,7 @@ function SearchPanel() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ query: currentQuery, top_k: topK, chat_history: chatHistory }),
+        signal: AbortSignal.timeout(180000),
       });
       if (!res.ok) {
         const err = await res.json();
@@ -68,7 +69,9 @@ function SearchPanel() {
       const data: SearchResult = await res.json();
       setMessages([...newMessages, { role: 'assistant', content: data.answer, result: data }]);
     } catch (err: any) {
-      setError(err.message);
+      setError(err instanceof TypeError || err.name === 'TimeoutError'
+        ? 'The local demo could not be reached or took too long. The owner’s computer, Docker, and secure connection must be online. Please try again later.'
+        : err.message);
     } finally {
       setLoading(false);
     }
