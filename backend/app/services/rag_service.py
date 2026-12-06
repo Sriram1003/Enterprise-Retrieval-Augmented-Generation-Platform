@@ -74,7 +74,26 @@ class RAGService:
     def _call_llm(self, prompt: str) -> str:
         if self._provider == "openai":
             return self._call_openai(prompt)
+        elif self._provider == "ollama":
+            return self._call_ollama(prompt)
         return self._call_gemini(prompt)
+
+    def _call_ollama(self, prompt: str) -> str:
+        import ollama
+        try:
+            client = ollama.Client(host=settings.ollama_base_url)
+            response = client.chat(
+                model=self._model,
+                messages=[{"role": "user", "content": prompt}],
+                options={"temperature": 0.1},
+            )
+            return response["message"]["content"] or ""
+        except Exception as exc:
+            return (
+                f"Ollama service is unreachable at {settings.ollama_base_url} "
+                f"({type(exc).__name__}: {exc}). Please ensure the Ollama daemon is running "
+                f"and model '{self._model}' is pulled."
+            )
 
     def _call_openai(self, prompt: str) -> str:
         import openai

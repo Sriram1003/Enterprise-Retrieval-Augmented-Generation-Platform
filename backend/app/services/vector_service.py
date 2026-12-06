@@ -14,6 +14,8 @@ settings = get_settings()
 
 @lru_cache()
 def get_qdrant_client():
+    if settings.qdrant_url:
+        return QdrantClient(url=settings.qdrant_url, api_key=settings.qdrant_api_key)
     return QdrantClient(path=str(settings.qdrant_path))
 
 

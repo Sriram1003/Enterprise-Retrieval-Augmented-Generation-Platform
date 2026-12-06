@@ -2,10 +2,11 @@ from __future__ import annotations
 
 import time
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app.rate_limit import limiter
 from app.schemas import SearchRequest, SearchResponse
 from app.services.embedding_service import EmbeddingService
 from app.services.rag_service import RAGService
@@ -16,7 +17,8 @@ router = APIRouter(prefix="/api/search", tags=["search"])
 
 
 @router.post("", response_model=SearchResponse)
-def search(req: SearchRequest, db: Session = Depends(get_db)):
+@limiter.limit("20/minute")
+def search(request: Request, req: SearchRequest, db: Session = Depends(get_db)):
     embedding = EmbeddingService()
     vector = VectorService(embedding.dimension)
     search_svc = SearchService(embedding, vector)

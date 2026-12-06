@@ -16,19 +16,24 @@ class Settings(BaseSettings):
     llm_provider: str = "openai"
     openai_api_key: str | None = None
     gemini_api_key: str | None = None
+    ollama_base_url: str = "http://localhost:11434"
     llm_model: str = "gpt-4o-mini"
     upload_dir: Path = Path("backend/uploads")
     qdrant_path: Path = Path("backend/data/qdrant")
+    qdrant_url: str | None = None
+    qdrant_api_key: str | None = None
     max_upload_size_mb: int = Field(default=50, ge=1, le=500)
-    cors_origins: str = "http://localhost:5173"
+    cors_origins: str = "http://localhost:5173,https://enterprise-retrieval-augmented-gene.vercel.app"
+    seed_sample_docs: bool = True
+    port: int = 8000
     log_level: str = "INFO"
 
     @field_validator("llm_provider")
     @classmethod
     def validate_llm_provider(cls, value: str) -> str:
         value = value.lower()
-        if value not in {"openai", "gemini"}:
-            raise ValueError("LLM_PROVIDER must be either 'openai' or 'gemini'")
+        if value not in {"openai", "gemini", "ollama"}:
+            raise ValueError("LLM_PROVIDER must be 'openai', 'gemini', or 'ollama'")
         return value
 
     @property

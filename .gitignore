@@ -58,3 +58,6 @@ dist/
 build/
 
 node_modules/
+
+# Test caches
+.pytest_cache/
