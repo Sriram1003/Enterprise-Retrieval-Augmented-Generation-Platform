@@ -12,10 +12,20 @@ pinned: false
 
 A production-grade Retrieval-Augmented Generation (RAG) platform featuring **Hybrid Retrieval (Dense Vector + BM25)**, **Cross-Encoder Reranking**, **OCR-capable document ingestion**, and **strictly grounded citations** with a verifiable proof matrix.
 
-**Live Demo:** [https://enterprise-retrieval-augmented-gene.vercel.app/](https://enterprise-retrieval-augmented-gene.vercel.app/)
+**Project Showcase:** [https://enterprise-retrieval-augmented-gene.vercel.app/](https://enterprise-retrieval-augmented-gene.vercel.app/)
 
 ---
 
+
+## Interview presentation setup
+
+The primary setup is local Docker + Ollama. The Vercel deployment is a static project showcase and does not connect to the backend.
+
+- Run `docker compose up --build -d`, then `docker exec rag-ollama ollama pull llama3.2:3b`.
+- In `frontend/`, run `npm ci` and `npm run dev`. Open `http://localhost:5173` for interactive search, uploads, documents, and analytics.
+- Open `http://localhost:5173/?view=showcase` to preview the portfolio locally.
+- `npm run build` generates the showcase for Vercel. Use `frontend` as the Vercel root directory, `npm run build` as the build command, and `dist` as the output directory. No backend credentials are required for the showcase.
+- A recorded walkthrough is still pending. The page includes a clearly labeled excerpt from a verified local query rather than a simulated live search.
 ## Architecture
 
 ```mermaid
