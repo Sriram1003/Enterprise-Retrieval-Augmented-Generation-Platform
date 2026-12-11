@@ -2,6 +2,7 @@
 import { createRoot } from 'react-dom/client';
 import './index.css';
 import App from './App';
+import AuthGate from './auth/AuthGate';
 import Showcase from './Showcase';
 import BackendConnection from './components/BackendConnection';
 
@@ -10,6 +11,6 @@ const showLocalApp = new URLSearchParams(location.search).get('view') !== 'showc
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    {showLocalApp ? <BackendConnection><App /></BackendConnection> : <Showcase />}
+    {showLocalApp ? <AuthGate><BackendConnection><App /></BackendConnection></AuthGate> : <Showcase />}
   </StrictMode>
 );

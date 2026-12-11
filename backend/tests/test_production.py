@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import pytest
+from app.protection import ResourceError
+from app.config import get_settings
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -17,7 +20,7 @@ def test_rag_service_ollama_routing(monkeypatch):
     monkeypatch.setattr("app.services.rag_service.settings.ollama_base_url", "http://localhost:11434")
 
     mock_client = MagicMock()
-    mock_client.chat.return_value = {"message": {"content": "Grounded answer [doc.pdf, p. 1]"}}
+    mock_client.chat.return_value = {"message": {"content": "Grounded answer [S1]"}}
 
     with patch("ollama.Client", return_value=mock_client) as mock_ctor:
         rag = RAGService()
@@ -34,7 +37,7 @@ def test_rag_service_ollama_routing(monkeypatch):
         ]
         answer, sources = rag.generate("What is this?", chunks)
 
-    mock_ctor.assert_called_once_with(host="http://localhost:11434")
+    mock_ctor.assert_called_once_with(host="http://localhost:11434", timeout=get_settings().llm_timeout_seconds)
     mock_client.chat.assert_called_once()
     assert "Grounded answer" in answer
     assert len(sources) == 1
@@ -47,9 +50,11 @@ def test_rag_service_ollama_unreachable(monkeypatch):
 
     with patch("ollama.Client", side_effect=ConnectionError("Connection refused")):
         rag = RAGService()
-        answer, _ = rag.generate("Hello?", [])
+        with pytest.raises(ResourceError) as error:
+            rag.generate("Hello?", [])
 
-    assert "Ollama service is unreachable" in answer
+    assert error.value.status == 502
+    assert "unavailable" in error.value.message
 
 
 def test_vector_service_local_and_cloud(monkeypatch):
@@ -61,7 +66,7 @@ def test_vector_service_local_and_cloud(monkeypatch):
 
         monkeypatch.setattr("app.services.vector_service.settings.qdrant_url", None)
         VectorService(dimension=384)
-        mock_qdrant.assert_called_with(path=str(app.state) if False else mock_qdrant.call_args.kwargs["path"])
+        mock_qdrant.assert_called_with(path=str(get_settings().qdrant_path), force_disable_check_same_thread=True)
 
     get_qdrant_client.cache_clear()
     with patch("app.services.vector_service.QdrantClient") as mock_qdrant:
@@ -72,13 +77,13 @@ def test_vector_service_local_and_cloud(monkeypatch):
         monkeypatch.setattr("app.services.vector_service.settings.qdrant_url", "https://example.qdrant.io:6333")
         monkeypatch.setattr("app.services.vector_service.settings.qdrant_api_key", "secret-key")
         VectorService(dimension=384)
-        mock_qdrant.assert_called_with(url="https://example.qdrant.io:6333", api_key="secret-key")
+        mock_qdrant.assert_called_with(url="https://example.qdrant.io:6333", api_key="secret-key", timeout=5)
 
     get_qdrant_client.cache_clear()
 
 
-def test_upload_guardrails_415_and_413(monkeypatch):
-    client = TestClient(app)
+def test_upload_guardrails_415_and_413(monkeypatch, authorized_client):
+    client = authorized_client
 
     # 415 Unsupported Media Type
     resp_415 = client.post(
@@ -106,9 +111,4 @@ def test_health_endpoint_structure():
     assert resp.status_code == 200
     data = resp.json()
     assert "status" in data
-    assert "components" in data
-    assert "database" in data["components"]
-    assert "qdrant" in data["components"]
-    assert "llm" in data["components"]
-    assert "provider" in data["components"]["llm"]
-    assert "model" in data["components"]["llm"]
+    assert set(data) == {"status"}

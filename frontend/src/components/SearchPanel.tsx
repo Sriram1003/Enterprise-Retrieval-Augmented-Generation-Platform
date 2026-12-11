@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 
-const API_BASE = import.meta.env.VITE_API_URL || '/api';
+import { apiFetch } from '../auth/api';
 
 interface Source {
   document_id: number;
@@ -45,10 +45,11 @@ function SearchPanel() {
     if (!submitQuery.trim()) return;
 
     const currentQuery = submitQuery.trim();
+    if (currentQuery.length > 2000) { setError('Queries are limited to 2,000 characters.'); return; }
     setQuery('');
     
     // Build chat_history for API
-    const chatHistory = messages.map(m => ({ role: m.role, content: m.content }));
+    const chatHistory = messages.slice(-10).map(m => ({ role: m.role, content: m.content.slice(0, 2000) }));
     
     const newMessages = [...messages, { role: 'user' as const, content: currentQuery }];
     setMessages(newMessages);
@@ -56,7 +57,7 @@ function SearchPanel() {
     setError(null);
 
     try {
-      const res = await fetch(`${API_BASE}/search`, {
+      const res = await apiFetch(`/search`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ query: currentQuery, top_k: topK, chat_history: chatHistory }),
@@ -173,6 +174,7 @@ function SearchPanel() {
           <input
             type="text"
             value={query}
+            maxLength={2000}
             onChange={(e) => setQuery(e.target.value)}
             className="w-full bg-transparent text-[15px] text-white placeholder-white/40 px-6 py-5 focus:outline-none"
             placeholder="Ask anything about your knowledge..."
@@ -180,6 +182,7 @@ function SearchPanel() {
           />
           <div className="flex items-center justify-between px-4 pb-3">
             <div className="flex items-center gap-4 px-2">
+              {messages.length > 0 && <button type="button" disabled={loading} className="text-xs text-white/50 hover:text-white" onClick={() => { setMessages([]); setError(null); }}>Clear chat</button>}
               <div className="flex items-center gap-1.5 text-white/40 group">
                 <span className="text-[10px] font-semibold tracking-wider uppercase">Retrieval K</span>
                 <div className="relative">

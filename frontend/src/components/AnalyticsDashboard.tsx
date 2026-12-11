@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-const API_BASE = import.meta.env.VITE_API_URL || '/api';
+import { apiFetch } from '../auth/api';
 
 interface Analytics {
   total_documents: number;
@@ -21,7 +21,7 @@ function AnalyticsDashboard() {
     setLoading(true);
     setError(null);
     try {
-      const response = await fetch(`${API_BASE}/analytics`);
+      const response = await apiFetch(`/analytics`);
       if (!response.ok) throw new Error('Failed to load analytics');
       setData((await response.json()) as Analytics);
     } catch (caught) {

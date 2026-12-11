@@ -4,6 +4,8 @@ import logging
 from sqlalchemy import func
 
 from app.config import get_settings
+from app.protection import log_failure
+from app.auth import WorkspaceAccess
 from app.database import SessionLocal
 from app.models import Document
 from app.services.chunking_service import ChunkingService
@@ -55,15 +57,16 @@ Every AI-generated response in regulated workflows must be traceable to exact so
 ]
 
 
-def seed_sample_documents() -> None:
-    """Idempotently seed sample documents on startup if the database is empty."""
+def seed_sample_documents(access: WorkspaceAccess) -> None:
+    """Seed only an explicitly authorized workspace; never run at startup."""
     settings = get_settings()
     if not settings.seed_sample_docs:
         return
 
     db = SessionLocal()
     try:
-        doc_count = db.query(func.count(Document.id)).scalar() or 0
+        access.require(db)
+        doc_count = db.query(func.count(Document.id)).filter(Document.workspace_id == access.workspace_id).scalar() or 0
         if doc_count > 0:
             logger.info("Database already contains %d document(s); skipping auto-seed.", doc_count)
             return
@@ -80,12 +83,13 @@ def seed_sample_documents() -> None:
                 original_filename=filename,
                 content_type="text/plain",
                 db=db,
+                access=access,
             )
             if result.errors:
                 logger.warning("Failed to seed %s: %s", filename, result.errors)
             else:
                 logger.info("Seeded sample document: %s", filename)
     except Exception as exc:
-        logger.warning("Auto-seed skipped due to error: %s", exc)
+        log_failure("sample_seed_failed", exc)
     finally:
         db.close()

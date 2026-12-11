@@ -1,17 +1,85 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
-const API_BASE = import.meta.env.VITE_API_URL || '/api';
+import { apiFetch, currentWorkspace } from '../auth/api';
+import { uploadProblem } from './uploadRules';
+import { watchJob } from './jobTracking';
 
 function DocumentUpload() {
+  const pendingKey = useRef<string | null>(null);
+  const [trackingJob, setTrackingJob] = useState<string | null>(() => {
+    const workspace = currentWorkspace();
+    return workspace === null ? null : localStorage.getItem(`rag-upload-job-${workspace}`);
+  });
+  const [maxBytes, setMaxBytes] = useState<number | null>(null);
+  useEffect(() => {
+    let active = true;
+    apiFetch('/documents/limits').then(res => res.json()).then(data => {
+      if (active) setMaxBytes(data.max_upload_bytes);
+    }).catch(error => { if (active) setMessage(`Error: ${error.message}`); });
+    return () => { active = false; };
+  }, []);
   const [uploading, setUploading] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!trackingJob) return;
+    const workspace = currentWorkspace();
+    const stopTracking = watchJob(
+      async signal => {
+        const response = await apiFetch(`/documents/jobs/${trackingJob}`, { signal });
+        return response.json();
+      },
+      job => {
+        const labels: Record<string, string> = {
+          queued: 'Queued for processing.', processing: 'Processing document.',
+          indexing: 'Indexing document.', verifying: 'Verifying index.',
+        };
+        if (job.state === 'completed') {
+          setMessage('Document uploaded and ingested successfully.');
+          if (workspace !== null) localStorage.removeItem(`rag-upload-job-${workspace}`);
+          setTrackingJob(null);
+          window.dispatchEvent(new CustomEvent('document-uploaded'));
+          return;
+        }
+        if (job.state === 'failed' || job.state === 'recovery_required') {
+          setMessage(job.state === 'failed' ? 'Error: Document processing failed. Review the document and retry.' :
+            'Error: Document needs operator recovery before it can be searched.');
+          if (workspace !== null) localStorage.removeItem(`rag-upload-job-${workspace}`);
+          setTrackingJob(null);
+          window.dispatchEvent(new CustomEvent('document-uploaded'));
+          return;
+        }
+        setMessage(labels[job.state] || 'Waiting for processing.');
+        window.dispatchEvent(new CustomEvent('document-uploaded'));
+      },
+      error => {
+        if (error instanceof Error && error.message.includes('Job not found')) {
+          if (workspace !== null) localStorage.removeItem(`rag-upload-job-${workspace}`);
+          setTrackingJob(null);
+          setMessage('Error: The saved processing job is no longer available. Check Documents.');
+          return;
+        }
+        setMessage(`Error: ${error instanceof Error ? error.message : 'Could not check processing status.'}`);
+      },
+    );
+    const stop = () => stopTracking();
+    window.addEventListener('rag-workspace-changed', stop);
+    window.addEventListener('rag-session-expired', stop);
+    return () => {
+      stop();
+      window.removeEventListener('rag-workspace-changed', stop);
+      window.removeEventListener('rag-session-expired', stop);
+    };
+  }, [trackingJob]);
 
   const handleUpload = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const form = e.currentTarget;
     const fileInput = form.elements.namedItem('file') as HTMLInputElement;
     const file = fileInput?.files?.[0];
-    if (!file) return;
+    if (!file || maxBytes === null) return;
+    const problem = uploadProblem(file, maxBytes);
+    if (problem) { setMessage(`Error: ${problem}`); return; }
 
     setUploading(true);
     setMessage(null);
@@ -19,12 +87,20 @@ function DocumentUpload() {
     formData.append('file', file);
 
     try {
-      const res = await fetch(`${API_BASE}/documents/upload`, { method: 'POST', body: formData });
+      pendingKey.current ??= crypto.randomUUID();
+      const res = await apiFetch(`/documents/upload`, { method: 'POST', body: formData,
+        headers: { 'Idempotency-Key': pendingKey.current } });
       if (!res.ok) {
         const err = await res.json();
         throw new Error(err.detail || 'Upload failed');
       }
-      setMessage('Document uploaded and ingested successfully.');
+      const result = await res.json();
+      if (res.status !== 202 || !/^[0-9a-f-]{36}$/.test(result.id)) throw new Error('Upload was not accepted.');
+      setMessage('Queued for processing.');
+      const workspace = currentWorkspace();
+      if (workspace !== null) localStorage.setItem(`rag-upload-job-${workspace}`, result.id);
+      setTrackingJob(result.id);
+      pendingKey.current = null;
       form.reset();
       window.dispatchEvent(new CustomEvent('document-uploaded'));
     } catch (err: any) {
@@ -47,6 +123,7 @@ function DocumentUpload() {
             <input
               type="file"
               name="file"
+              onChange={() => { pendingKey.current = null; }}
               accept=".pdf,.docx,.txt"
               className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
             />
@@ -54,7 +131,7 @@ function DocumentUpload() {
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
             </svg>
             <p className="text-[13px] font-medium text-white/70">Click to upload or drag and drop</p>
-            <p className="text-[11px] text-white/40 mt-1">PDF, DOCX, or TXT up to 10MB</p>
+            <p className="text-[11px] text-white/40 mt-1">PDF, DOCX, or TXT · {maxBytes === null ? 'Checking size limit…' : `up to ${maxBytes / 1048576} MiB`}</p>
           </div>
           
           <div className="flex items-center justify-between pt-2">
@@ -72,13 +149,13 @@ function DocumentUpload() {
             </div>
             <button
               type="submit"
-              disabled={uploading}
+              disabled={uploading || trackingJob !== null || maxBytes === null}
               className="px-6 py-2.5 bg-white text-black text-[13px] font-medium rounded-full hover:bg-gray-200 disabled:opacity-50 transition-all shadow-lg flex items-center gap-2"
             >
               {uploading ? (
                 <>
                   <div className="w-3.5 h-3.5 border-2 border-black/30 border-t-black rounded-full animate-spin"></div>
-                  Ingesting...
+                  Uploading...
                 </>
               ) : 'Process Document'}
             </button>

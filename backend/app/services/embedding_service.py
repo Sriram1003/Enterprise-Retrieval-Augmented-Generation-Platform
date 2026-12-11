@@ -6,6 +6,9 @@ import os
 import numpy as np
 
 from app.config import get_settings
+from app.workers import active_worker, remote
+from app.services.model_cache import embedding_model, encode
+from app.protection import ResourceError
 
 logger = logging.getLogger(__name__)
 settings = get_settings()
@@ -21,7 +24,7 @@ class EmbeddingService:
 
     def _openai_embed(self, texts: list[str]) -> list[np.ndarray]:
         import openai
-        client = openai.OpenAI(api_key=settings.openai_api_key)
+        client = openai.OpenAI(api_key=settings.openai_api_key, timeout=settings.llm_timeout_seconds, max_retries=0)
         
         if not texts:
             return []
@@ -32,7 +35,7 @@ class EmbeddingService:
                 model=self._model_name
             )
         except openai.RateLimitError as e:
-            raise RuntimeError("OpenAI API quota exceeded for Embeddings. Please check billing details.") from e
+            raise ResourceError("upstream_failure", "Embedding provider is unavailable. Try again later.", 502) from None
         embeddings = [np.array(res.embedding, dtype=np.float32) for res in response.data]
         if embeddings:
             self._dimension = embeddings[0].shape[0]
@@ -40,16 +43,15 @@ class EmbeddingService:
 
     def _st_embed(self, texts: list[str]) -> list[np.ndarray]:
         if self._st_model is None:
-            from sentence_transformers import SentenceTransformer
-            self._st_model = SentenceTransformer(self._model_name)
+            self._st_model = embedding_model(self._model_name)
         
-        embeddings = self._st_model.encode(
-            texts, show_progress_bar=False, normalize_embeddings=True
-        )
+        embeddings = encode(self._model_name, texts)
         self._dimension = embeddings.shape[1]
         return [embeddings[i] for i in range(embeddings.shape[0])]
 
     def embed(self, texts: list[str]) -> list[np.ndarray]:
+        if active_worker.get():
+            return remote("embed", texts)
         if not texts:
             return []
         

@@ -61,3 +61,37 @@ node_modules/
 
 # Test caches
 .pytest_cache/
+
+# Local test and evaluation output
+.tmp-phase66-*/
+backend/evaluation/output/
+backend/evaluation/results/
+*.tsbuildinfo
+
+# Local model and runtime data
+.cache/huggingface/
+backend/.cache/
+backend/data/qdrant/
+backend/qdrant_storage/
+*.sqlite3-wal
+*.sqlite3-shm
+*.db-wal
+*.db-shm
+*.db-journal
+
+# Local backups and runtime logs
+backups/
+backend/backups/
+/backup/
+/backend/backup/
+*.backup
+*.bak
+backups/**/*.tar.gz
+backups/**/*.zip
+backend/backups/**/*.tar.gz
+backend/backups/**/*.zip
+
+# Private environment variants (preserve *.env.example)
+.env.*
+!.env.example
+!**/.env.example

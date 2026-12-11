@@ -1,5 +1,7 @@
 from datetime import datetime
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+from typing import Literal
+from app.config import get_settings
 
 
 class DocumentResponse(BaseModel):
@@ -8,6 +10,7 @@ class DocumentResponse(BaseModel):
     content_type: str
     file_size: int
     status: str
+    job_state: str | None = None
     extracted_text_length: int
     used_ocr: bool
     error_message: str | None
@@ -15,6 +18,12 @@ class DocumentResponse(BaseModel):
     completed_at: datetime | None
 
     model_config = {"from_attributes": True}
+
+    @field_validator('error_message')
+    @classmethod
+    def safe_historical_error(cls, value):
+        # Older owned rows may contain raw exception strings; do not expose them on reads.
+        return 'Document processing failed. Retry with a supported, smaller document.' if value else None
 
 
 class DocumentListResponse(BaseModel):
@@ -27,6 +36,7 @@ class SourceCitation(BaseModel):
     document_name: str
     chunk_id: int
     chunk_position: int
+    page_number: int | None = None
     similarity_score: float
 
 
@@ -35,10 +45,22 @@ class RetrievedChunk(SourceCitation):
     keyword_score: float
 
 
+class HistoryMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=8000)
+
+    @field_validator("content")
+    @classmethod
+    def bounded_content(cls, value):
+        if len(value) > get_settings().max_history_message_chars:
+            raise ValueError("History message is too long")
+        return value
+
+
 class SearchRequest(BaseModel):
-    query: str = Field(min_length=1, max_length=4000)
+    query: str = Field(min_length=1, max_length=2000)
     top_k: int = Field(default=5, ge=1, le=20)
-    chat_history: list[dict[str, str]] = Field(default_factory=list)
+    chat_history: list[HistoryMessage] = Field(default_factory=list, max_length=10)
 
 
 class SearchResponse(BaseModel):

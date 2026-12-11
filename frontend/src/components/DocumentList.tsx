@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 
-const API_BASE = import.meta.env.VITE_API_URL || '/api';
+import { apiFetch } from '../auth/api';
 
 interface DocumentItem {
   id: number;
@@ -8,31 +8,38 @@ interface DocumentItem {
   content_type: string;
   file_size: number;
   status: string;
+  job_state?: string | null;
   used_ocr: boolean;
   error_message: string | null;
 }
 
 interface DocumentListResponse {
   items: DocumentItem[];
+  total: number;
 }
 
 function DocumentList() {
+  const [offset, setOffset] = useState(0);
+  const [total, setTotal] = useState(0);
+  const [error, setError] = useState<string | null>(null);
   const [documents, setDocuments] = useState<DocumentItem[]>([]);
   const [loading, setLoading] = useState(true);
 
   const fetchDocuments = useCallback(async () => {
     setLoading(true);
+    setError(null);
     try {
-      const response = await fetch(`${API_BASE}/documents`);
+      const response = await apiFetch(`/documents?limit=50&offset=${offset}`);
       if (!response.ok) throw new Error('Failed to load documents');
       const data = (await response.json()) as DocumentListResponse;
       setDocuments(data.items);
+      setTotal(data.total);
     } catch (error) {
-      console.error(error);
+      setError(error instanceof Error ? error.message : 'Could not load documents.');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [offset]);
 
   useEffect(() => {
     void fetchDocuments();
@@ -42,8 +49,10 @@ function DocumentList() {
   }, [fetchDocuments]);
 
   const handleDelete = async (id: number) => {
-    const response = await fetch(`${API_BASE}/documents/${id}`, { method: 'DELETE' });
-    if (response.ok) await fetchDocuments();
+    try {
+      const response = await apiFetch(`/documents/${id}`, { method: 'DELETE' });
+      if (response.ok) await fetchDocuments();
+    } catch (error) { setError(error instanceof Error ? error.message : 'Delete failed.'); }
   };
 
   return (
@@ -54,10 +63,11 @@ function DocumentList() {
           <p className="text-[14px] text-white/50">Manage the documents embedded in your semantic index.</p>
         </div>
         <div className="flex items-center gap-2">
-          <span className="text-xs font-semibold tracking-widest text-white/30 uppercase">{documents.length} Files</span>
+          <span className="text-xs font-semibold tracking-widest text-white/30 uppercase">{total} Files</span>
         </div>
       </div>
 
+      {error && <p role="alert" className="text-red-400 mb-4">{error}</p>}
       <div className="bg-white/[0.02] backdrop-blur-2xl border border-white/[0.06] rounded-3xl overflow-hidden shadow-[0_8px_32px_rgba(0,0,0,0.4)] relative z-10">
         {loading ? (
           <div className="flex items-center justify-center p-20">
@@ -89,8 +99,8 @@ function DocumentList() {
                     <div className="flex items-center gap-2 mt-1">
                       <p className="text-[12px] text-white/40 font-mono tracking-tight">{(document.file_size / 1024).toFixed(1)} KB</p>
                       <span className="w-1 h-1 rounded-full bg-white/20"></span>
-                      <span className={`text-[11px] font-semibold tracking-wider uppercase ${document.status === 'processed' ? 'text-emerald-400/80' : 'text-blue-400/80'}`}>
-                        {document.status}
+                      <span className={`text-[11px] font-semibold tracking-wider uppercase ${document.status === 'completed' ? 'text-emerald-400/80' : 'text-blue-400/80'}`}>
+                        {document.job_state || document.status}
                       </span>
                       {document.used_ocr && (
                         <>
@@ -121,6 +131,10 @@ function DocumentList() {
           </div>
         )}
       </div>
+      {(offset > 0 || offset + 50 < total) && <div className="flex justify-between mt-4 text-white/70">
+        <button disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - 50))}>Previous</button>
+        <button disabled={offset + 50 >= total} onClick={() => setOffset(offset + 50)}>Next</button>
+      </div>}
     </section>
   );
 }

@@ -1,0 +1,93 @@
+# Source-only profile. Use a unique Compose project and fresh volumes for rehearsal.
+services:
+  backend:
+    build:
+      context: ./backend
+    image: rag-backend:phase-6.5
+    user: "10001:10001"
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 128
+    cpus: 2.0
+    mem_limit: 6g
+    ulimits:
+      nofile:
+        soft: 1024
+        hard: 2048
+    tmpfs:
+      - /app/tmp:rw,noexec,nosuid,nodev,size=536870912,uid=10001,gid=10001,mode=0700
+      - /tmp:rw,noexec,nosuid,nodev,size=67108864,uid=10001,gid=10001,mode=0700
+    ports:
+      - "127.0.0.1:18065:8000"
+    environment:
+      LLM_PROVIDER: ollama
+      LLM_MODEL: llama3.2:3b
+      OLLAMA_BASE_URL: http://ollama:11434
+      DATABASE_URL: sqlite:////app/data/sqlite/rag_platform.db
+      QDRANT_PATH: /app/data/qdrant
+      UPLOAD_DIR: /app/uploads
+      HF_HOME: /app/models
+      TMPDIR: /app/tmp
+      SEED_SAMPLE_DOCS: "false"
+      AUTH_ISSUER: ${AUTH_ISSUER:-}
+      AUTH_CLIENT_ID: ${AUTH_CLIENT_ID:-}
+      AUTH_REQUIRED_SCOPES: ${AUTH_REQUIRED_SCOPES:-}
+      CORS_ORIGINS: http://localhost:5173
+    volumes:
+      - sqlite_data:/app/data/sqlite
+      - qdrant_data:/app/data/qdrant
+      - uploads_data:/app/uploads
+      - model_cache:/app/models
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=3).read()"]
+      interval: 30s
+      timeout: 5s
+      start_period: 180s
+      retries: 3
+    stop_grace_period: 210s
+    restart: "no"
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+    depends_on: [ollama]
+    networks: [private]
+
+  ollama:
+    image: ollama/ollama:0.40.21
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 128
+    cpus: 2.0
+    mem_limit: 5g
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=268435456
+    environment:
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_MAX_QUEUE: "2"
+      OLLAMA_MAX_LOADED_MODELS: "1"
+    volumes:
+      - ollama_models:/root/.ollama
+    stop_grace_period: 45s
+    restart: "no"
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+    networks: [private]
+
+volumes:
+  sqlite_data:
+  qdrant_data:
+  uploads_data:
+  model_cache:
+  ollama_models:
+
+networks:
+  private:
+    internal: true
